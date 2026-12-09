@@ -20,6 +20,21 @@ function skill(dir, name, body = 'Plain content.', owners = true) {
   fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Test skill ${name}.\n${owners ? `owner: Someone <someone@${DOMAIN}>\nowners:\n  - Other <other@${DOMAIN}>\n` : ''}---\n\n# ${name}\n\n${body}\n`)
 }
 
+
+// Flag-driven selection: config() marks the listed skills publicMirror + shareable in the
+// source (and unmarks the rest), commits, and writes the overrides to mirror.yml.
+function setFlags(src, paths, gitc) {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === '.git' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : e.name === 'SKILL.md' ? [path.join(d, e.name)] : [])
+  for (const file of walk(src)) {
+    const rel = path.relative(src, path.dirname(file)).split(path.sep).join('/')
+    let md = fs.readFileSync(file, 'utf8').replace(/^(visibility|publicMirror|publicCategory):.*\n/gm, '')
+    if (paths.includes(rel)) md = md.replace(/^(---\n[\s\S]*?)^---\n/m, '$1visibility: shareable\npublicMirror: true\npublicCategory: rnd-eng\n---\n')
+    fs.writeFileSync(file, md)
+  }
+  gitc('add', '-A')
+  try { gitc('commit', '-qm', 'flags') } catch {}
+}
+
 function fixture() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-'))
   const src = path.join(tmp, 'src'); const dst = path.join(tmp, 'dst')
@@ -33,8 +48,11 @@ function fixture() {
   fs.cpSync(path.join(REPO, 'scripts/lib'), path.join(dst, 'scripts/lib'), { recursive: true })
   fs.cpSync(path.join(REPO, '.github'), path.join(dst, '.github'), { recursive: true })
   skill(path.join(dst, 'skills/blog-skill'), 'blog-skill', 'Plain content.', false)
-  const config = (entries) => fs.writeFileSync(path.join(dst, 'mirror.yml'),
-    `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n${entries.map((p) => `  - path: ${p}\n    category: rnd-eng\n`).join('')}`)
+  const config = (entries, extra = {}) => {
+    setFlags(src, entries, (...a) => git(src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a))
+    const over = Object.entries(extra).map(([p, lines]) => `  - path: ${p}\n${lines}`).join('')
+    fs.writeFileSync(path.join(dst, 'mirror.yml'), `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n${over}`)
+  }
   fs.writeFileSync(path.join(tmp, 'names.txt'), 'blorp\n')
   const run = () => spawnSync('node', ['scripts/sync-mirror.mjs', '--source-dir', src, '--rules', RULES, '--private-names', path.join(tmp, 'names.txt')], { cwd: dst, encoding: 'utf8', env: { ...process.env, OPENROUTER_API_KEY: '', MIRROR_GITHUB_API: 'http://127.0.0.1:9' } })
   const commit = (msg) => { git(src, 'add', '-A'); git(src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', msg) }
@@ -62,6 +80,7 @@ test('a planted internal project id blocks the run and writes nothing', { skip: 
   const lockBefore = fs.readFileSync(path.join(f.dst, 'mirror-lock.json'), 'utf8')
   skill(path.join(f.src, 'rnd/skills/alpha'), 'alpha', `See project ${PLANT} for details.`)
   f.commit('plant')
+  f.config(['rnd/skills/alpha'])
   const r = f.run()
   assert.equal(r.status, 1)
   assert.match(r.stderr, /LEAK sanity-internal-project/)
@@ -90,7 +109,7 @@ test('a renamed skill at a new path is recorded when mirror.yml is updated in th
   fs.rmSync(path.join(f.src, 'rnd/skills/alpha'), { recursive: true })
   skill(path.join(f.src, 'rnd/skills/gamma'), 'gamma')
   f.commit('rename alpha -> gamma')
-  fs.writeFileSync(path.join(f.dst, 'mirror.yml'), `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n  - path: rnd/skills/gamma\n    category: rnd-eng\n    renamedFrom: alpha\n`)
+  f.config(['rnd/skills/gamma'], { 'rnd/skills/gamma': '    renamedFrom: alpha\n' })
   const r = f.run()
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(JSON.parse(r.stdout).renamed, ['alpha -> gamma'])
