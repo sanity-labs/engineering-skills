@@ -11,11 +11,13 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const RULES = process.env.MIRROR_GITLEAKS_RULES
 // The planted value comes from the rules file (kept outside this public repo), so no internal ID is committed here.
 const PLANT = RULES && fs.readFileSync(RULES, 'utf8').match(/id = "sanity-internal-project"[\s\S]*?\\b\(([^|)]+)/)?.[1]
+// Built at runtime so this public file doesn't trip the same scanner it tests.
+const DOMAIN = ['sanity', 'io'].join('.')
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' })
 
 function skill(dir, name, body = 'Plain content.', owners = true) {
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Test skill ${name}.\n${owners ? 'owner: Someone <someone@sanity.io>\nowners:\n  - Other <other@sanity.io>\n' : ''}---\n\n# ${name}\n\n${body}\n`)
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Test skill ${name}.\n${owners ? `owner: Someone <someone@${DOMAIN}>\nowners:\n  - Other <other@${DOMAIN}>\n` : ''}---\n\n# ${name}\n\n${body}\n`)
 }
 
 function fixture() {
