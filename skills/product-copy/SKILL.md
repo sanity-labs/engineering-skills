@@ -4,6 +4,8 @@ description: >
   Use this for writing or reviewing Sanity product UI copy, including screenshots of dialogs or screens: Studio UI text, error/validation messages, empty states, tooltips, buttons, status/confirmation dialogs, onboarding flows, CLI output, and API error responses. Trigger whenever you see UX writing, product copy, or interface text for Sanity (Studio, CLI, API), especially errors or system messages. If the problem is how the UI behaves rather than what it says (the wrong state while loading, a lost session, stale data, a list or modal that doesn't scale or close consistently), use async-ux-patterns instead. This includes rewriting an error or message so a non-developer understands it; for product UI text, use this rather than authentic-content.
 version: 2026-12-09
 visibility: shareable
+publicMirror: true
+publicCategory: rnd-eng
 ---
 
 # Product Copy

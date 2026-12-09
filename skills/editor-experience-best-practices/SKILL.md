@@ -2,13 +2,15 @@
 name: editor-experience-best-practices
 description: >
   Best practices for Sanity Studio editor experience: field titles/descriptions, validation (error vs warning), field grouping/tabs, previews, Portable Text options, editorial UX audits, Structure Builder, badges, and custom actions. Use when improving editor UX, reviewing schemas, or designing workflows for content editors.
-version: 2026-07-22
+version: 2026-12-09
 tags:
   - sanity
   - editorial-ux
   - schema-design
   - content-ops
 visibility: shareable
+publicMirror: true
+publicCategory: rnd-eng
 ---
 
 # Editor Experience Best Practices

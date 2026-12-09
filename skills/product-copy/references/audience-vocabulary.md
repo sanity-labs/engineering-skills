@@ -21,7 +21,7 @@ The same concept, three ways:
 | Access control | Token, role, dataset ACL | Permissions, access | Governance |
 | Real-time updates | Listener, subscription, real-time query | Live updates, collaboration | Real-time collaboration |
 | Content delivery | CDN, API endpoint, GROQ query | (not visible to editors) | API, omnichannel delivery |
-| AI features | Agent Actions, Content Agent, prompt() | AI suggestions, AI tools | AI automation, AI operations |
+| AI features | Agent API, Content Agent, prompt() | AI suggestions, AI tools | AI automation, AI operations |
 | Customization | Custom component, plugin, tool | (experienced as the UI itself) | Customizable platform |
 | Errors | Error code, stack trace, request ID | Something went wrong + fix | (aggregated in dashboards) |
 
