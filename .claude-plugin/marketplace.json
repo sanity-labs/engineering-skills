@@ -20,14 +20,12 @@
     {
       "name": "rnd-eng",
       "displayName": "Sanity R&D engineering",
-      "description": "Skills from Sanity's internal skills for building Sanity Studio, Sanity UI, the Portable Text editor and product copy.",
+      "description": "Skills from Sanity's internal skills for Studio editor experience and product copy.",
       "source": "./",
       "strict": false,
       "skills": [
         "./skills/editor-experience-best-practices",
-        "./skills/portable-text-editor",
-        "./skills/product-copy",
-        "./skills/sanity-ui-patterns"
+        "./skills/product-copy"
       ]
     }
   ]

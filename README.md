@@ -12,13 +12,11 @@ Agent skills from the [Sanity engineering blog](https://www.sanity.io/engineerin
 
 ## From Sanity's internal skills
 
-Some of the skills we use inside Sanity are useful to anyone building on Sanity. The ones listed here are copied from our internal skills repo and kept in sync. Each one is opted in by its owner and checked for internal links and IDs before it's published. Don't edit them here; changes come from the source.
+Some of the skills we use inside Sanity are useful to anyone building on Sanity. The ones listed here are copied from our internal skills repo and kept in sync. Every sync is scanned for secrets, internal IDs and email addresses, and nothing is published if the scan finds one. Don't edit them here; changes come from the source.
 
 | Skill | What it's for |
 |---|---|
-| [`sanity-ui-patterns`](skills/sanity-ui-patterns/SKILL.md) | Building Studio tools, plugins, custom inputs and App SDK apps with Sanity UI |
 | [`editor-experience-best-practices`](skills/editor-experience-best-practices/SKILL.md) | Field titles, descriptions, validation, grouping and previews that work for content editors |
-| [`portable-text-editor`](skills/portable-text-editor/SKILL.md) | Building and debugging editors with `@portabletext/editor` |
 | [`product-copy`](skills/product-copy/SKILL.md) | Writing and reviewing UI text, error messages and CLI output for Sanity products |
 
 ## Categories

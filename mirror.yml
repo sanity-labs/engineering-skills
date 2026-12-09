@@ -7,14 +7,10 @@ ref: main
 categories:
   rnd-eng:
     displayName: Sanity R&D engineering
-    description: Skills from Sanity's internal skills for building Sanity Studio, Sanity UI, the Portable Text editor and product copy.
+    description: Skills from Sanity's internal skills for Studio editor experience and product copy.
 
 skills:
-  - path: rnd/skills/sanity-ui-patterns
-    category: rnd-eng
   - path: field/skills/editor-experience-best-practices
-    category: rnd-eng
-  - path: rnd/skills/portable-text-editor
     category: rnd-eng
   - path: rnd/skills/product-copy
     category: rnd-eng

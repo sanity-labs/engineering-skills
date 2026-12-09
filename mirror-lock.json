@@ -2,20 +2,10 @@
   "source": "sanity-labs/internal-skills",
   "commit": "6b12d49cca77442b646e3fc14ac3db27ed355f2e",
   "skills": {
-    "sanity-ui-patterns": {
-      "path": "rnd/skills/sanity-ui-patterns",
-      "category": "rnd-eng",
-      "hash": "688a66a9d820720fb8cdb353a559bf48b880e7c5f1d11d9804edead7a29a3a8d"
-    },
     "editor-experience-best-practices": {
       "path": "field/skills/editor-experience-best-practices",
       "category": "rnd-eng",
       "hash": "0a57651665b13e7eec66f01fee6913e8d2166fad74eacf22b1572fef966064d7"
-    },
-    "portable-text-editor": {
-      "path": "rnd/skills/portable-text-editor",
-      "category": "rnd-eng",
-      "hash": "23fc061a31d7342c6a19e757fe0c80e782c0bb3188ac1274f121e9bbcc965e66"
     },
     "product-copy": {
       "path": "rnd/skills/product-copy",
