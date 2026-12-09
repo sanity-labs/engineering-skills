@@ -11,6 +11,12 @@
 //   exclude: true                                  keep a flagged skill out
 //   allowPrivateMentions, reviewed, renamedFrom    gate overrides (see sync-mirror.mjs)
 //   category                                       must agree with publicCategory if both are set
+//
+// A skill with several audiences is written to one folder per audience
+// (field/skills/x and rnd/skills/x). Identical copies are one skill: the
+// first path in sort order is used, so the lock's path stays stable. Copies
+// that differ mean a sync to internal-skills is half done; that stops the run.
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -44,6 +50,24 @@ export function sourceSkillPaths(sourceDir) {
   return out.sort()
 }
 
+// Hash of a skill folder: every file's relative path and bytes, in sorted order.
+export function skillDirHash(dir) {
+  const h = createHash('sha256')
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+      const r = path.posix.join(rel, e.name)
+      if (e.isDirectory()) walk(r)
+      else if (e.isSymbolicLink()) h.update(`link\0${r}\0${fs.readlinkSync(path.join(dir, r))}\0`)
+      else {
+        const buf = fs.readFileSync(path.join(dir, r))
+        h.update(`file\0${r}\0${buf.length}\0`).update(buf)
+      }
+    }
+  }
+  walk('')
+  return h.digest('hex')
+}
+
 // Returns { entries: [{ name, path, category, via, ...overrides }], warnings: [string], errors: [string] }
 export function selectSkills(sourceDir, config) {
   const categories = config.categories ?? {}
@@ -51,7 +75,8 @@ export function selectSkills(sourceDir, config) {
   const errors = [], warnings = []
   const used = new Set()
   const overrideFor = (name, rel) => {
-    const i = overrides.findIndex((o) => o?.name === name || o?.path === rel)
+    const rels = [].concat(rel)
+    const i = overrides.findIndex((o) => o?.name === name || rels.includes(o?.path))
     if (i >= 0) used.add(i)
     return overrides[i]
   }
@@ -62,10 +87,25 @@ export function selectSkills(sourceDir, config) {
     entries.push({ name, path: rel, category, ...rest })
   }
 
+  // Group the copies of each skill by name (sorted paths, so the first is stable).
+  const copies = new Map()
   for (const rel of sourceSkillPaths(sourceDir)) {
     const flags = readFlags(fs.readFileSync(path.join(sourceDir, rel, 'SKILL.md'), 'utf8'))
     const name = flags.name ?? path.posix.basename(rel)
-    const o = overrideFor(name, rel)
+    if (!copies.has(name)) copies.set(name, [])
+    copies.get(name).push({ rel, flags })
+  }
+
+  for (const [name, group] of copies) {
+    const { rel, flags } = group[0]
+    const o = overrideFor(name, group.map((c) => c.rel))
+    if (group.length > 1 && group.some((c) => c.flags.publicMirror)) {
+      const hashes = new Set(group.map((c) => skillDirHash(path.join(sourceDir, c.rel))))
+      if (hashes.size > 1) {
+        errors.push(`${name}: copies differ between ${group.map((c) => c.rel).join(', ')}. A sync to the source is probably half done; run again once they match.`)
+        continue
+      }
+    }
     if (!flags.publicMirror || flags.visibility !== 'shareable') {
       if (o && !o.exclude) {
         const why = !flags.publicMirror ? 'not flagged publicMirror' : `visibility is "${flags.visibility ?? 'unset'}", not shareable`

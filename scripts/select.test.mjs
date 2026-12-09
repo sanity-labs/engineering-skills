@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFlags, selectSkills } from './lib/select.mjs'
+import { readFlags, selectSkills, skillDirHash } from './lib/select.mjs'
 
 function source(skills) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'select-test-'))
@@ -67,4 +67,37 @@ test('stale overrides warn', () => {
   const r = selectSkills(source({ 'rnd/skills/a': FLAGGED }), cfg([{ name: 'gone', reviewed: '2026-12-10' }]))
   assert.match(r.warnings.join(), /entry gone matches no skill/)
   assert.deepEqual(r.errors, [])
+})
+
+test('a skill copied to several audience folders is selected once, from the first path', () => {
+  const dir = source({ 'rnd/skills/a': FLAGGED, 'field/skills/a': FLAGGED })
+  for (const d of ['rnd', 'field']) {
+    fs.mkdirSync(path.join(dir, d, 'skills/a/references'), { recursive: true })
+    fs.writeFileSync(path.join(dir, d, 'skills/a/references/notes.md'), 'Same notes\n')
+  }
+  const r = selectSkills(dir, cfg([{ path: 'rnd/skills/a', reviewed: '2026-12-10' }]))
+  assert.deepEqual(r.entries, [{ name: 'a', path: 'field/skills/a', category: 'rnd-eng', reviewed: '2026-12-10' }])
+  assert.deepEqual(r.errors, [])
+  assert.deepEqual(r.warnings, [])
+})
+
+test('copies that differ stop the run', () => {
+  const differentBody = source({ 'rnd/skills/a': FLAGGED, 'field/skills/a': FLAGGED })
+  fs.appendFileSync(path.join(differentBody, 'rnd/skills/a/SKILL.md'), 'Newer line\n')
+  const extraFile = source({ 'rnd/skills/a': FLAGGED, 'field/skills/a': FLAGGED })
+  fs.mkdirSync(path.join(extraFile, 'field/skills/a/references'))
+  fs.writeFileSync(path.join(extraFile, 'field/skills/a/references/notes.md'), 'Only here\n')
+  const flagOnOne = source({ 'rnd/skills/a': FLAGGED, 'field/skills/a': 'visibility: shareable\n' })
+  for (const dir of [differentBody, extraFile, flagOnOne]) {
+    const r = selectSkills(dir, cfg())
+    assert.deepEqual(r.entries, [])
+    assert.match(r.errors.join(), /a: copies differ between field\/skills\/a, rnd\/skills\/a/)
+  }
+})
+
+test('the hash covers file names and bytes', () => {
+  const a = source({ 'x/skills/s': FLAGGED }), b = source({ 'x/skills/s': FLAGGED })
+  assert.equal(skillDirHash(path.join(a, 'x/skills/s')), skillDirHash(path.join(b, 'x/skills/s')))
+  fs.writeFileSync(path.join(b, 'x/skills/s/extra.md'), '')
+  assert.notEqual(skillDirHash(path.join(a, 'x/skills/s')), skillDirHash(path.join(b, 'x/skills/s')))
 })
