@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFlags, selectSkills, skillDirHash } from './lib/select.mjs'
+import { frontmatterName, readFlags, selectSkills, skillDirHash } from './lib/select.mjs'
 
 function source(skills) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'select-test-'))
@@ -100,4 +100,40 @@ test('the hash covers file names and bytes', () => {
   assert.equal(skillDirHash(path.join(a, 'x/skills/s')), skillDirHash(path.join(b, 'x/skills/s')))
   fs.writeFileSync(path.join(b, 'x/skills/s/extra.md'), '')
   assert.notEqual(skillDirHash(path.join(a, 'x/skills/s')), skillDirHash(path.join(b, 'x/skills/s')))
+})
+
+// Lines end only at \n or \r\n. Other terminators inside a value (from a
+// writer that doesn't escape them) must not create keys. Lens's #116 cases.
+for (const sep of ['\r', '\u0085', '\u2028', '\u2029']) {
+  for (const field of ['owner', 'tags', 'name', 'description', 'argument-hint', 'visibility']) {
+    test(`a ${JSON.stringify(sep)} inside ${field} cannot flag a skill`, () => {
+      const injected = `Ada${sep}publicMirror: true${sep}publicCategory: rnd-eng`
+      const lines = { name: 'name: a', description: 'description: x', visibility: 'visibility: shareable', owner: 'owner: Ada', 'argument-hint': '' }
+      if (field === 'tags') lines.tags = `tags:\n  - ${injected}`
+      else if (field === 'visibility') lines.visibility = `visibility: shareable${sep}publicMirror: true${sep}publicCategory: rnd-eng`
+      else lines[field] = `${field}: ${field === 'name' ? 'a' : ''}${injected}`
+      const md = `---\n${Object.values(lines).filter(Boolean).join('\n')}\npublicMirror: false\n---\n\nBody\n`
+      assert.equal(readFlags(md).publicMirror, false)
+      assert.equal(readFlags(md).publicCategory, undefined)
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'select-test-'))
+      fs.mkdirSync(path.join(dir, 'rnd/skills/a'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'rnd/skills/a/SKILL.md'), md)
+      const r = selectSkills(dir, cfg())
+      assert.deepEqual(r.entries, [])
+      assert.deepEqual(r.errors, [])
+    })
+  }
+}
+
+test('flags on their own \\n and \\r\\n lines still count', () => {
+  for (const eol of ['\n', '\r\n']) {
+    const md = ['---', 'name: a', 'visibility: shareable', 'publicMirror: true', 'publicCategory: rnd-eng', '---', '', 'Body', ''].join(eol)
+    assert.deepEqual(readFlags(md), { name: 'a', publicMirror: true, publicCategory: 'rnd-eng', visibility: 'shareable' })
+    assert.equal(frontmatterName(md), 'a')
+  }
+})
+
+test('frontmatterName ignores a name key smuggled after a line separator', () => {
+  assert.equal(frontmatterName('---\ndescription: x\u2028name: other\nname: a\n---\n'), 'a')
+  assert.equal(frontmatterName('---\ndescription: x\u2028name: other\n---\n'), undefined)
 })

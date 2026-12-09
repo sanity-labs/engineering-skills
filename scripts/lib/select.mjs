@@ -21,7 +21,20 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const frontmatter = (md) => md.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? ''
-const scalar = (fm, key) => fm.match(new RegExp(`^${key}:[ \\t]*["']?([^"'\\r\\n#]*?)["']?[ \\t]*(?:#.*)?$`, 'm'))?.[1]
+// Top-level keys, one per line. Lines end only at \n or \r\n, the way YAML
+// writers emit them. A JS regex with the m flag would also break lines at \r,
+// U+2028 and U+2029, so a value containing one could add a key such as
+// publicMirror: true. Anything after such a character stays part of the value.
+const scalar = (fm, key) => {
+  const re = new RegExp(`^${key}:[ \\t]*["']?([^"'\\r\\n\\u0085\\u2028\\u2029#]*?)["']?[ \\t]*(?:#.*)?$`)
+  for (const line of fm.split(/\r?\n/)) {
+    const m = line.match(re)
+    if (m) return m[1]
+  }
+}
+
+/** The skill's frontmatter `name`, read line-safely (see scalar). */
+export const frontmatterName = (md) => scalar(frontmatter(md), 'name') || undefined
 
 export function readFlags(md) {
   const fm = frontmatter(md)
