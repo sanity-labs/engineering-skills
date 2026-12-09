@@ -30,11 +30,13 @@ function fixture() {
   git(src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'init')
   fs.mkdirSync(path.join(dst, 'scripts'), { recursive: true })
   fs.cpSync(path.join(REPO, 'scripts/sync-mirror.mjs'), path.join(dst, 'scripts/sync-mirror.mjs'))
+  fs.cpSync(path.join(REPO, 'scripts/lib'), path.join(dst, 'scripts/lib'), { recursive: true })
   fs.cpSync(path.join(REPO, '.github'), path.join(dst, '.github'), { recursive: true })
   skill(path.join(dst, 'skills/blog-skill'), 'blog-skill', 'Plain content.', false)
   const config = (entries) => fs.writeFileSync(path.join(dst, 'mirror.yml'),
     `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n${entries.map((p) => `  - path: ${p}\n    category: rnd-eng\n`).join('')}`)
-  const run = () => spawnSync('node', ['scripts/sync-mirror.mjs', '--source-dir', src, '--rules', RULES], { cwd: dst, encoding: 'utf8' })
+  fs.writeFileSync(path.join(tmp, 'names.txt'), 'blorp\n')
+  const run = () => spawnSync('node', ['scripts/sync-mirror.mjs', '--source-dir', src, '--rules', RULES, '--private-names', path.join(tmp, 'names.txt')], { cwd: dst, encoding: 'utf8', env: { ...process.env, OPENROUTER_API_KEY: '', MIRROR_GITHUB_API: 'http://127.0.0.1:9' } })
   const commit = (msg) => { git(src, 'add', '-A'); git(src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', msg) }
   return { tmp, src, dst, config, run, commit }
 }
