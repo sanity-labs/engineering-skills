@@ -61,6 +61,8 @@ The costs, so you add these deliberately:
 
 Point to it from the sibling tools' descriptions ("For files in ChatGPT web, use `..._from_web_chatgpt`") so other clients don't try it.
 
+Don't gate it on the client's name. The [MCP spec](https://modelcontextprotocol.io/specification/2026-07-28/basic) says `clientInfo` is self-reported and unverified, like an HTTP `Referer` header, and that implementations SHOULD NOT use it to change behavior or make security decisions. Register the tool for everyone and let the descriptions do the routing.
+
 ## The draft files extension
 
 Status as of late 2026: an experimental extension (`io.modelcontextprotocol/files`) for protocol revision 2026-07-28 and later, published by the MCP maintainers in November 2026, with Claude rolling out support. **Read the current draft before implementing, because details are still changing:** https://github.com/modelcontextprotocol/experimental-ext-file-uploads

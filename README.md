@@ -1,5 +1,7 @@
 # Sanity engineering skills
 
+[![skills.sh](https://skills.sh/b/sanity-labs/engineering-skills)](https://skills.sh/sanity-labs/engineering-skills)
+
 Agent skills from the [Sanity engineering blog](https://www.sanity.io/engineering). When a post teaches something you could apply to your own work, we package the lessons as a skill so your agent can use them too. Each skill links back to the post it came from.
 
 ## Skills
@@ -25,3 +27,7 @@ Or copy a skill's folder into your agent's skills directory.
 3. Have the post's author review it before it merges.
 
 These are experiments from Sanity Labs. They're not covered by Sanity support. Issues and pull requests are welcome.
+
+## License
+
+[MIT](LICENSE)
