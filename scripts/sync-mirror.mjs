@@ -26,7 +26,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseYaml } from '../.github/actions/sync-skills/lib/yaml-lite.mjs'
-import { selectSkills } from './lib/select.mjs'
+import { frontmatterName, selectSkills } from './lib/select.mjs'
 import { JEV_THRESHOLDS, jevCheck, privateMentionFindings, readCodenames, sourceSkillNames, unpublishedSkillMentions } from './lib/mirror-gates.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -73,7 +73,6 @@ export function stripOwners(md) {
   return `---\n${out.join('\n')}\n---\n` + md.slice(m[0].length)
 }
 
-const frontmatterName = (md) => md.match(/^---\r?\n[\s\S]*?^name:\s*["']?([^"'\r\n]+?)["']?\s*$/m)?.[1]
 
 function gitleaks(dir, rules) {
   const report = path.join(os.tmpdir(), `gitleaks-${process.pid}-${Date.now()}.json`)
