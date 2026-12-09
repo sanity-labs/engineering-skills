@@ -24,6 +24,7 @@
       "source": "./",
       "strict": false,
       "skills": [
+        "./skills/async-ux-patterns",
         "./skills/editor-experience-best-practices",
         "./skills/product-copy"
       ]

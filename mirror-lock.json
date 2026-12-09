@@ -1,6 +1,6 @@
 {
   "source": "sanity-labs/internal-skills",
-  "commit": "6b12d49cca77442b646e3fc14ac3db27ed355f2e",
+  "commit": "d82aa6965bd517f050ebfa6345f170ce0ca700ce",
   "skills": {
     "editor-experience-best-practices": {
       "path": "field/skills/editor-experience-best-practices",
@@ -11,6 +11,11 @@
       "path": "rnd/skills/product-copy",
       "category": "rnd-eng",
       "hash": "f856d66877364b76c9bc9603b1a352f807f4401b69906db3385b2e26adad5667"
+    },
+    "async-ux-patterns": {
+      "path": "beta/skills/async-ux-patterns",
+      "category": "rnd-eng",
+      "hash": "ed7ced481e4f49e62546fb90993878ce694ef518119b1d6494d90d89548d57c6"
     }
   }
 }

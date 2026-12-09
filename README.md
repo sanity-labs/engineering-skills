@@ -18,6 +18,7 @@ Some of the skills we use inside Sanity are useful to anyone building on Sanity.
 |---|---|
 | [`editor-experience-best-practices`](skills/editor-experience-best-practices/SKILL.md) | Field titles, descriptions, validation, grouping and previews that work for content editors |
 | [`product-copy`](skills/product-copy/SKILL.md) | Writing and reviewing UI text, error messages and CLI output for Sanity products |
+| [`async-ux-patterns`](skills/async-ux-patterns/SKILL.md) | Reviewing loading, error, empty and permission states in real-time and async Sanity UI |
 
 ## Categories
 

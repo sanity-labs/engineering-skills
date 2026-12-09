@@ -14,3 +14,8 @@ skills:
     category: rnd-eng
   - path: rnd/skills/product-copy
     category: rnd-eng
+  - path: beta/skills/async-ux-patterns
+    category: rnd-eng
+    allowPrivateMentions:
+      - repo: canvas
+        reason: Canvas is named as a public Sanity product in a list of apps; no code from the canvas repo.
