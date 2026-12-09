@@ -5,7 +5,14 @@
 //   node scripts/sync-mirror.mjs --check            # offline: is marketplace.json in sync?
 //
 // Without --source-dir it clones mirror.yml's source with GITHUB_TOKEN.
-// Every run: copy -> strip owner emails -> gitleaks (blocking) -> replace in repo.
+// Every run: copy -> strip owner emails -> gitleaks (blocking) -> content gates -> replace in repo.
+// Content gates (scripts/lib/mirror-gates.mjs):
+//   - mentions of private sanity-io/sanity-labs repos or internal codenames (--private-names <file>
+//     or MIRROR_PRIVATE_NAMES, kept outside this repo) block, unless the
+//     mirror.yml entry has allowPrivateMentions: [{repo, reason}]
+//   - mentions of internal skills the mirror doesn't publish are warnings
+//   - Jev (needs OPENROUTER_API_KEY) flags files; a flagged skill needs `reviewed: <date>`
+// GitHub lookups use GITHUB_TOKEN. MIRROR_GITHUB_API and MIRROR_JEV_URL override endpoints (tests).
 // Skills that leave mirror.yml are deleted; renames are appended to renames.json.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -14,6 +21,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseYaml } from '../.github/actions/sync-skills/lib/yaml-lite.mjs'
+import { JEV_THRESHOLDS, jevCheck, privateMentionFindings, readCodenames, sourceSkillNames, unpublishedSkillMentions } from './lib/mirror-gates.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SKILLS_DIR = path.join(ROOT, 'skills')
@@ -28,6 +36,7 @@ const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1
 const readJson = (file, fallback) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : fallback)
 const writeJson = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n')
 const die = (msg) => { console.error(`sync-mirror: ${msg}`); process.exit(1) }
+const loud = (lines) => console.error(['', '!'.repeat(72), ...lines.map((l) => `!! ${l}`), '!'.repeat(72), ''].join('\n'))
 
 function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -122,6 +131,9 @@ if (flag('--manifest-only')) {
 
 const rules = opt('--rules') ?? process.env.MIRROR_GITLEAKS_RULES
 if (!rules || !fs.existsSync(rules)) die('--rules <gitleaks.toml> is required (the Sanity leak rules are kept outside this public repo)')
+const privateNames = opt('--private-names') ?? process.env.MIRROR_PRIVATE_NAMES
+if (!privateNames || !fs.existsSync(privateNames)) die('--private-names <file> is required (internal codenames, kept outside this public repo)')
+const codenames = readCodenames(privateNames)
 
 // 1. Get the source.
 let sourceDir = opt('--source-dir')
@@ -137,6 +149,7 @@ const commit = execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { enc
 // 2. Stage every allowlisted skill in a temp dir.
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-stage-'))
 const next = {}
+const entryOf = {}
 for (const entry of config.skills ?? []) {
   if (!entry?.path || !entry?.category) die(`every skills entry needs path and category: ${JSON.stringify(entry)}`)
   if (!config.categories?.[entry.category]) die(`unknown category "${entry.category}" for ${entry.path}`)
@@ -151,6 +164,7 @@ for (const entry of config.skills ?? []) {
   fs.cpSync(src, dest, { recursive: true })
   listFiles(dest) // rejects symlinks
   fs.writeFileSync(path.join(dest, 'SKILL.md'), stripOwners(md))
+  entryOf[name] = entry
   next[name] = { path: entry.path, category: entry.category, ...(entry.renamedFrom ? { renamedFrom: entry.renamedFrom } : {}), hash: hashDir(dest) }
 }
 
@@ -160,6 +174,39 @@ if (hits.length) {
   for (const h of hits) console.error(`  LEAK ${h.RuleID}  ${path.relative(stage, h.File)}:${h.StartLine}`)
   fs.rmSync(stage, { recursive: true, force: true })
   die(`${hits.length} leak-scan finding(s). Nothing was written. Fix the skill in internal-skills or drop it from mirror.yml.`)
+}
+
+// 3b. Content gates on the same staged copy. Nothing is written if one blocks.
+const failGates = (msg) => { fs.rmSync(stage, { recursive: true, force: true }); die(msg) }
+let privateHits
+try {
+  privateHits = await privateMentionFindings(stage, entryOf, { api: process.env.MIRROR_GITHUB_API || 'https://api.github.com', token: process.env.GITHUB_TOKEN, codenames })
+} catch (e) { failGates(e.message) }
+if (privateHits.length) {
+  for (const h of privateHits) console.error(`  PRIVATE ${h.skill}/${h.file}: ${h.mention} (${h.why})`)
+  failGates(`${privateHits.length} mention(s) of private repos or internal codenames. Nothing was written. Remove them in internal-skills, or add allowPrivateMentions: [{repo, reason}] to the skill's mirror.yml entry.`)
+}
+
+const publicNames = new Set([...Object.keys(next), ...(fs.existsSync(SKILLS_DIR) ? fs.readdirSync(SKILLS_DIR) : [])])
+const unpublished = unpublishedSkillMentions(stage, Object.keys(next), sourceSkillNames(sourceDir), publicNames)
+for (const u of unpublished) console.error(`  WARN ${u.skill}/${u.file} mentions ${u.mention}, which isn't published here`)
+
+const jev = { status: 'skipped', thresholds: JEV_THRESHOLDS, flagged: [], errors: [] }
+if (!process.env.OPENROUTER_API_KEY) {
+  loud(['Jev sensitivity check SKIPPED: OPENROUTER_API_KEY is not set.', 'Only gitleaks and the private-mention check ran on this sync.'])
+} else {
+  const r = await jevCheck(stage, Object.keys(next), { url: process.env.MIRROR_JEV_URL, key: process.env.OPENROUTER_API_KEY })
+  jev.status = 'ran'
+  jev.files = r.files
+  jev.flagged = r.results.filter((x) => x.flagged).map(({ skill, file, scores, reasons }) => ({ skill, file, scores, reasons }))
+  jev.errors = r.errors
+  for (const x of jev.flagged) console.error(`  JEV ${x.skill}/${x.file}: ${x.reasons.join(', ')}`)
+  if (r.errors.length) loud([`Jev could not check ${r.errors.length} of ${r.files} file(s):`, ...r.errors.map((e) => `${e.skill}/${e.file}: ${e.error}`), 'Those skills are treated as flagged.'])
+  // A file Jev couldn't check counts as flagged: unknown is not the same as safe.
+  const needsReview = [...new Set([...jev.flagged, ...r.errors].map((x) => x.skill))].filter((n) => !entryOf[n].reviewed)
+  if (needsReview.length) {
+    failGates(`Jev flagged ${needsReview.join(', ')}. Nothing was written. Read the flagged files; if they're fine to publish, add reviewed: <YYYY-MM-DD> to the skill's mirror.yml entry. Thresholds are uncalibrated.`)
+  }
 }
 
 // 4. Guard: never overwrite a skill this script doesn't own.
@@ -203,6 +250,10 @@ if (treeHits.length) {
   die(`${treeHits.length} finding(s) in skills/ after sync. Do not commit.`)
 }
 
-const summary = { source: `${config.source}@${commit}`, added, updated, removed, renamed }
+const summary = {
+  source: `${config.source}@${commit}`, added, updated, removed, renamed,
+  warnings: { unpublishedSkillMentions: unpublished },
+  jev,
+}
 console.log(JSON.stringify(summary, null, 2))
 if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `summary=${JSON.stringify(summary)}\n`)
