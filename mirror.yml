@@ -1,0 +1,16 @@
+# Skills mirrored from Sanity's internal skills repo (sanity-labs/internal-skills).
+# Only paths listed here are copied. Removing a line removes the skill from this repo
+# on the next sync. scripts/sync-mirror.mjs reads this file.
+source: sanity-labs/internal-skills
+ref: main
+
+categories:
+  rnd-eng:
+    displayName: Sanity R&D engineering
+    description: Skills from Sanity's internal skills for Studio editor experience and product copy.
+
+skills:
+  - path: field/skills/editor-experience-best-practices
+    category: rnd-eng
+  - path: rnd/skills/product-copy
+    category: rnd-eng

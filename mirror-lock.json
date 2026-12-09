@@ -1,0 +1,16 @@
+{
+  "source": "sanity-labs/internal-skills",
+  "commit": "6b12d49cca77442b646e3fc14ac3db27ed355f2e",
+  "skills": {
+    "editor-experience-best-practices": {
+      "path": "field/skills/editor-experience-best-practices",
+      "category": "rnd-eng",
+      "hash": "0a57651665b13e7eec66f01fee6913e8d2166fad74eacf22b1572fef966064d7"
+    },
+    "product-copy": {
+      "path": "rnd/skills/product-copy",
+      "category": "rnd-eng",
+      "hash": "f856d66877364b76c9bc9603b1a352f807f4401b69906db3385b2e26adad5667"
+    }
+  }
+}

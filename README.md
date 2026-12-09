@@ -10,6 +10,30 @@ Agent skills from the [Sanity engineering blog](https://www.sanity.io/engineerin
 |---|---|---|
 | [`mcp-file-uploads`](skills/mcp-file-uploads/SKILL.md) | Building file uploads for an MCP server without routing bytes through the model, ready for the draft MCP files extension | [What half a million agent uploads taught us about files in MCP](https://www.sanity.io/engineering/what-half-a-million-agent-uploads-taught-us-about-files-in-mcp) |
 
+## From Sanity's internal skills
+
+Some of the skills we use inside Sanity are useful to anyone building on Sanity. The ones listed here are copied from our internal skills repo and kept in sync. Every sync is scanned for secrets, internal IDs and email addresses, and nothing is published if the scan finds one. Don't edit them here; changes come from the source.
+
+| Skill | What it's for |
+|---|---|
+| [`editor-experience-best-practices`](skills/editor-experience-best-practices/SKILL.md) | Field titles, descriptions, validation, grouping and previews that work for content editors |
+| [`product-copy`](skills/product-copy/SKILL.md) | Writing and reviewing UI text, error messages and CLI output for Sanity products |
+
+## Categories
+
+Skills are grouped in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json): `blog` for skills from the engineering blog, `rnd-eng` for the ones above.
+
+To keep a repo subscribed to a category, add `.github/skills.yml`:
+
+```yaml
+source: sanity-labs/engineering-skills@main
+categories: [rnd-eng]
+skills: [mcp-file-uploads]   # optional extras
+exclude: []                  # optional
+```
+
+and a workflow that runs the [sync action](.github/actions/sync-skills/README.md). It opens a pull request when skills are added, updated, renamed or removed.
+
 ## Install
 
 With the [skills CLI](https://skills.sh):
