@@ -1,0 +1,34 @@
+{
+  "name": "sanity-engineering-skills",
+  "owner": {
+    "name": "Sanity",
+    "url": "https://www.sanity.io"
+  },
+  "metadata": {
+    "description": "Agent skills from Sanity engineering, grouped by category."
+  },
+  "plugins": [
+    {
+      "name": "blog",
+      "description": "Skills from the Sanity engineering blog. Each one links to the post it came from.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/mcp-file-uploads"
+      ]
+    },
+    {
+      "name": "rnd-eng",
+      "displayName": "Sanity R&D engineering",
+      "description": "Skills from Sanity's internal skills for building Sanity Studio, Sanity UI, the Portable Text editor and product copy.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/editor-experience-best-practices",
+        "./skills/portable-text-editor",
+        "./skills/product-copy",
+        "./skills/sanity-ui-patterns"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+// node --test scripts/  (needs gitleaks on PATH or GITLEAKS_BIN, and MIRROR_GITLEAKS_RULES)
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const RULES = process.env.MIRROR_GITLEAKS_RULES
+// The planted value comes from the rules file (kept outside this public repo), so no internal ID is committed here.
+const PLANT = RULES && fs.readFileSync(RULES, 'utf8').match(/id = "sanity-internal-project"[\s\S]*?\\b\(([^|)]+)/)?.[1]
+const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' })
+
+function skill(dir, name, body = 'Plain content.', owners = true) {
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Test skill ${name}.\n${owners ? 'owner: Someone <someone@sanity.io>\nowners:\n  - Other <other@sanity.io>\n' : ''}---\n\n# ${name}\n\n${body}\n`)
+}
+
+function fixture() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-test-'))
+  const src = path.join(tmp, 'src'); const dst = path.join(tmp, 'dst')
+  skill(path.join(src, 'rnd/skills/alpha'), 'alpha')
+  skill(path.join(src, 'rnd/skills/beta'), 'beta')
+  git(tmp, 'init', '-q', src)
+  git(src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'add', '.')
+  git(src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'init')
+  fs.mkdirSync(path.join(dst, 'scripts'), { recursive: true })
+  fs.cpSync(path.join(REPO, 'scripts/sync-mirror.mjs'), path.join(dst, 'scripts/sync-mirror.mjs'))
+  fs.cpSync(path.join(REPO, '.github'), path.join(dst, '.github'), { recursive: true })
+  skill(path.join(dst, 'skills/blog-skill'), 'blog-skill', 'Plain content.', false)
+  const config = (entries) => fs.writeFileSync(path.join(dst, 'mirror.yml'),
+    `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n${entries.map((p) => `  - path: ${p}\n    category: rnd-eng\n`).join('')}`)
+  const run = () => spawnSync('node', ['scripts/sync-mirror.mjs', '--source-dir', src, '--rules', RULES], { cwd: dst, encoding: 'utf8' })
+  const commit = (msg) => { git(src, 'add', '-A'); git(src, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', msg) }
+  return { tmp, src, dst, config, run, commit }
+}
+
+test('mirrors allowlisted skills and strips owner emails', { skip: !RULES }, () => {
+  const f = fixture()
+  f.config(['rnd/skills/alpha'])
+  const r = f.run()
+  assert.equal(r.status, 0, r.stderr)
+  const md = fs.readFileSync(path.join(f.dst, 'skills/alpha/SKILL.md'), 'utf8')
+  assert.doesNotMatch(md, /owner|@sanity\.io/)
+  assert.ok(!fs.existsSync(path.join(f.dst, 'skills/beta')))
+  const mp = JSON.parse(fs.readFileSync(path.join(f.dst, '.claude-plugin/marketplace.json'), 'utf8'))
+  assert.deepEqual(mp.plugins.map((p) => [p.name, p.skills]), [['blog', ['./skills/blog-skill']], ['rnd-eng', ['./skills/alpha']]])
+})
+
+test('a planted internal project id blocks the run and writes nothing', { skip: !RULES }, () => {
+  assert.ok(PLANT, 'could not read a project id from the rules file')
+  const f = fixture()
+  f.config(['rnd/skills/alpha'])
+  assert.equal(f.run().status, 0)
+  const before = fs.readFileSync(path.join(f.dst, 'skills/alpha/SKILL.md'), 'utf8')
+  const lockBefore = fs.readFileSync(path.join(f.dst, 'mirror-lock.json'), 'utf8')
+  skill(path.join(f.src, 'rnd/skills/alpha'), 'alpha', `See project ${PLANT} for details.`)
+  f.commit('plant')
+  const r = f.run()
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /LEAK sanity-internal-project/)
+  assert.equal(fs.readFileSync(path.join(f.dst, 'skills/alpha/SKILL.md'), 'utf8'), before)
+  assert.equal(fs.readFileSync(path.join(f.dst, 'mirror-lock.json'), 'utf8'), lockBefore)
+})
+
+test('removes skills that leave the allowlist and leaves blog skills alone', { skip: !RULES }, () => {
+  const f = fixture()
+  f.config(['rnd/skills/alpha', 'rnd/skills/beta'])
+  assert.equal(f.run().status, 0)
+  f.config(['rnd/skills/alpha'])
+  const r = f.run()
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout).removed, ['beta'])
+  assert.ok(!fs.existsSync(path.join(f.dst, 'skills/beta')))
+  assert.ok(fs.existsSync(path.join(f.dst, 'skills/blog-skill/SKILL.md')))
+})
+
+test('a renamed skill at a new path is recorded when mirror.yml is updated in the same change', { skip: !RULES }, () => {
+  // Rename = the frontmatter name and folder change; mirror.yml gets the new path.
+  // Detected through the source path history: old lock path no longer exists, new path is allowlisted with `renamedFrom`.
+  const f = fixture()
+  f.config(['rnd/skills/alpha'])
+  assert.equal(f.run().status, 0)
+  fs.rmSync(path.join(f.src, 'rnd/skills/alpha'), { recursive: true })
+  skill(path.join(f.src, 'rnd/skills/gamma'), 'gamma')
+  f.commit('rename alpha -> gamma')
+  fs.writeFileSync(path.join(f.dst, 'mirror.yml'), `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n  - path: rnd/skills/gamma\n    category: rnd-eng\n    renamedFrom: alpha\n`)
+  const r = f.run()
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout).renamed, ['alpha -> gamma'])
+  const renames = JSON.parse(fs.readFileSync(path.join(f.dst, 'renames.json'), 'utf8'))
+  assert.equal(renames[0].from, 'alpha'); assert.equal(renames[0].to, 'gamma')
+  assert.ok(!fs.existsSync(path.join(f.dst, 'skills/alpha')))
+})
+
+test('refuses to overwrite a non-mirrored skill with the same name', { skip: !RULES }, () => {
+  const f = fixture()
+  skill(path.join(f.src, 'rnd/skills/blog-skill'), 'blog-skill')
+  f.commit('clash')
+  f.config(['rnd/skills/blog-skill'])
+  const r = f.run()
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /refusing to overwrite/)
+})
