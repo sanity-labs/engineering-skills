@@ -52,6 +52,21 @@ async function stubs({ visibility = {}, jev = () => ({ private_source: 0.1, inte
   return { calls, api: base, jevUrl: `${base}/decisions`, close: () => new Promise((r) => server.close(r)) }
 }
 
+
+// Flag-driven selection: config() marks the listed skills publicMirror + shareable in the
+// source (and unmarks the rest), commits, and writes the overrides to mirror.yml.
+function setFlags(src, paths, gitc) {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === '.git' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : e.name === 'SKILL.md' ? [path.join(d, e.name)] : [])
+  for (const file of walk(src)) {
+    const rel = path.relative(src, path.dirname(file)).split(path.sep).join('/')
+    let md = fs.readFileSync(file, 'utf8').replace(/^(visibility|publicMirror|publicCategory):.*\n/gm, '')
+    if (paths.includes(rel)) md = md.replace(/^(---\n[\s\S]*?)^---\n/m, '$1visibility: shareable\npublicMirror: true\npublicCategory: rnd-eng\n---\n')
+    fs.writeFileSync(file, md)
+  }
+  gitc('add', '-A')
+  try { gitc('commit', '-qm', 'flags') } catch {}
+}
+
 function fixture(sources) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gates-test-'))
   const src = path.join(tmp, 'src'); const dst = path.join(tmp, 'dst')
@@ -62,8 +77,11 @@ function fixture(sources) {
   fs.cpSync(path.join(REPO, 'scripts/lib'), path.join(dst, 'scripts/lib'), { recursive: true })
   fs.cpSync(path.join(REPO, '.github'), path.join(dst, '.github'), { recursive: true })
   // entries: [path, extra yaml lines for that entry]
-  const config = (entries) => fs.writeFileSync(path.join(dst, 'mirror.yml'),
-    `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n${entries.map(([p, extra = '']) => `  - path: ${p}\n    category: rnd-eng\n${extra}`).join('')}`)
+  const config = (entries) => {
+    setFlags(src, entries.map(([p]) => p), (...a) => git(src, ...a))
+    fs.writeFileSync(path.join(dst, 'mirror.yml'),
+      `source: test/src\nref: main\ncategories:\n  rnd-eng:\n    description: Test\nskills:\n${entries.filter(([, extra]) => extra).map(([p, extra]) => `  - path: ${p}\n${extra}`).join('')}`)
+  }
   // Async: the stub servers live in this process, so the child must not block it.
   fs.writeFileSync(path.join(tmp, 'names.txt'), '# test codenames\nzorb\nblorp\n')
   const run = (s, env = {}) => new Promise((resolve) => {

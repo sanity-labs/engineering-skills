@@ -1,6 +1,18 @@
 # Skills mirrored from Sanity's internal skills repo (sanity-labs/internal-skills).
-# Only paths listed here are copied. Removing a line removes the skill from this repo
-# on the next sync. scripts/sync-mirror.mjs reads this file.
+#
+# Which skills: every internal skill whose SKILL.md frontmatter has BOTH
+#   publicMirror: true
+#   visibility: shareable
+# Skills Studio writes these when an owner turns on "Mirror publicly". The
+# skill's publicCategory picks its category below. A skill that loses either
+# is removed here on the next sync. Nothing in this file can add a skill.
+#
+# skills: entries are overrides, matched by `name` (or `path`):
+#   exclude: true                     keep a flagged skill out
+#   allowPrivateMentions: [{repo, reason}]   let a named private repo/codename through the gate
+#   reviewed: YYYY-MM-DD              a person read the files Jev flagged
+#   renamedFrom: <old name>           record a rename in renames.json
+# scripts/sync-mirror.mjs reads this file.
 source: sanity-labs/internal-skills
 ref: main
 
@@ -10,12 +22,7 @@ categories:
     description: Skills from Sanity's internal skills for Studio editor experience and product copy.
 
 skills:
-  - path: field/skills/editor-experience-best-practices
-    category: rnd-eng
-  - path: rnd/skills/product-copy
-    category: rnd-eng
-  - path: beta/skills/async-ux-patterns
-    category: rnd-eng
+  - name: async-ux-patterns
     allowPrivateMentions:
       - repo: canvas
         reason: Canvas is named as a public Sanity product in a list of apps; no code from the canvas repo.

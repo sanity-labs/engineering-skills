@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-// Mirror allowlisted skills from sanity-labs/internal-skills into skills/<name>/.
+// Mirror flagged skills from sanity-labs/internal-skills into skills/<name>/.
+//
+// Which skills: every SKILL.md whose frontmatter has publicMirror: true AND
+// visibility: shareable (Skills Studio writes both). The category is its
+// publicCategory. mirror.yml only overrides: exclude, allowPrivateMentions,
+// reviewed, renamedFrom (scripts/lib/select.mjs).
 //
 //   node scripts/sync-mirror.mjs --source-dir <internal-skills checkout> --rules <gitleaks.toml>
 //   node scripts/sync-mirror.mjs --check            # offline: is marketplace.json in sync?
@@ -13,7 +18,7 @@
 //   - mentions of internal skills the mirror doesn't publish are warnings
 //   - Jev (needs OPENROUTER_API_KEY) flags files; a flagged skill needs `reviewed: <date>`
 // GitHub lookups use GITHUB_TOKEN. MIRROR_GITHUB_API and MIRROR_JEV_URL override endpoints (tests).
-// Skills that leave mirror.yml are deleted; renames are appended to renames.json.
+// Skills that lose the flag (or get excluded) are deleted; renames are appended to renames.json.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -21,6 +26,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseYaml } from '../.github/actions/sync-skills/lib/yaml-lite.mjs'
+import { selectSkills } from './lib/select.mjs'
 import { JEV_THRESHOLDS, jevCheck, privateMentionFindings, readCodenames, sourceSkillNames, unpublishedSkillMentions } from './lib/mirror-gates.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -146,13 +152,17 @@ if (!sourceDir) {
 }
 const commit = execFileSync('git', ['-C', sourceDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
 
-// 2. Stage every allowlisted skill in a temp dir.
+// 2. Select flagged skills, then stage each in a temp dir.
+const selection = selectSkills(sourceDir, config)
+for (const w of selection.warnings) console.error(`  WARN ${w}`)
+if (selection.errors.length) {
+  for (const e of selection.errors) console.error(`  ERROR ${e}`)
+  die(`${selection.errors.length} selection error(s). Nothing was written.`)
+}
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-stage-'))
 const next = {}
 const entryOf = {}
-for (const entry of config.skills ?? []) {
-  if (!entry?.path || !entry?.category) die(`every skills entry needs path and category: ${JSON.stringify(entry)}`)
-  if (!config.categories?.[entry.category]) die(`unknown category "${entry.category}" for ${entry.path}`)
+for (const entry of selection.entries) {
   const src = path.join(sourceDir, entry.path)
   if (!fs.existsSync(path.join(src, 'SKILL.md'))) die(`${entry.path}/SKILL.md not found at ${commit}`)
   const md = fs.readFileSync(path.join(src, 'SKILL.md'), 'utf8')
@@ -173,7 +183,7 @@ const hits = gitleaks(stage, rules)
 if (hits.length) {
   for (const h of hits) console.error(`  LEAK ${h.RuleID}  ${path.relative(stage, h.File)}:${h.StartLine}`)
   fs.rmSync(stage, { recursive: true, force: true })
-  die(`${hits.length} leak-scan finding(s). Nothing was written. Fix the skill in internal-skills or drop it from mirror.yml.`)
+  die(`${hits.length} leak-scan finding(s). Nothing was written. Fix the skill in internal-skills, or add exclude: true for it in mirror.yml.`)
 }
 
 // 3b. Content gates on the same staged copy. Nothing is written if one blocks.
@@ -184,7 +194,7 @@ try {
 } catch (e) { failGates(e.message) }
 if (privateHits.length) {
   for (const h of privateHits) console.error(`  PRIVATE ${h.skill}/${h.file}: ${h.mention} (${h.why})`)
-  failGates(`${privateHits.length} mention(s) of private repos or internal codenames. Nothing was written. Remove them in internal-skills, or add allowPrivateMentions: [{repo, reason}] to the skill's mirror.yml entry.`)
+  failGates(`${privateHits.length} mention(s) of private repos or internal codenames. Nothing was written. Remove them in internal-skills, or add allowPrivateMentions: [{repo, reason}] to a mirror.yml entry with the skill's name.`)
 }
 
 const publicNames = new Set([...Object.keys(next), ...(fs.existsSync(SKILLS_DIR) ? fs.readdirSync(SKILLS_DIR) : [])])
@@ -205,7 +215,7 @@ if (!process.env.OPENROUTER_API_KEY) {
   // A file Jev couldn't check counts as flagged: unknown is not the same as safe.
   const needsReview = [...new Set([...jev.flagged, ...r.errors].map((x) => x.skill))].filter((n) => !entryOf[n].reviewed)
   if (needsReview.length) {
-    failGates(`Jev flagged ${needsReview.join(', ')}. Nothing was written. Read the flagged files; if they're fine to publish, add reviewed: <YYYY-MM-DD> to the skill's mirror.yml entry. Thresholds are uncalibrated.`)
+    failGates(`Jev flagged ${needsReview.join(', ')}. Nothing was written. Read the flagged files; if they're fine to publish, add reviewed: <YYYY-MM-DD> to a mirror.yml entry with the skill's name. Thresholds are uncalibrated.`)
   }
 }
 
@@ -252,7 +262,7 @@ if (treeHits.length) {
 
 const summary = {
   source: `${config.source}@${commit}`, added, updated, removed, renamed,
-  warnings: { unpublishedSkillMentions: unpublished },
+  warnings: { selection: selection.warnings, unpublishedSkillMentions: unpublished },
   jev,
 }
 console.log(JSON.stringify(summary, null, 2))
